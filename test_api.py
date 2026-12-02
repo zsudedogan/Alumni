@@ -686,5 +686,255 @@ def test_28_user_specific_portal_pages():
     assert "/login/" in res_portal_redirect.headers.get("location", "")
 
 
+@pytest.mark.skipif(client is None, reason="FastAPI or TestClient not installed yet")
+def test_29_mailtrap_admin_test_mail_rbac_and_validation(monkeypatch):
+    """Verify Mailtrap test mail endpoints enforce Admin RBAC and handle missing SMTP credentials safely"""
+    # 1. Unauthenticated blocked
+    client.cookies.clear()
+    res_unauth = client.post(
+        "/api/admin/mail/test",
+        json={"to_email": "test@example.com"},
+        headers={"Accept": "application/json"},
+    )
+    assert res_unauth.status_code == 401
+
+    # 2. Login as Admin
+    login_admin = client.post("/api/auth/login", json={"email": "sude@example.com", "password": "password123"})
+    assert login_admin.status_code == 200
+    admin_token = login_admin.json()["token"]
+    auth_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # 3. Verify Admin Panel Mail tab renders cleanly and never exposes SMTP_PASSWORD
+    monkeypatch.setenv("SMTP_USER", "your_mailtrap_username")
+    monkeypatch.setenv("SMTP_PASSWORD", "super_secret_pw_should_never_appear")
+    res_panel = client.get("/admin/?tab=mailTab", headers=auth_headers)
+    assert res_panel.status_code == 200
+    assert "Test Mail Gönder" in res_panel.text
+    assert "Mail / Mailtrap" in res_panel.text
+    assert "super_secret_pw_should_never_appear" not in res_panel.text
+
+    # 4. Placeholder credentials return clean 400 error without crashing
+    res_missing = client.post(
+        "/api/admin/mail/test",
+        json={"to_email": "recipient@example.com"},
+        headers=auth_headers,
+    )
+    assert res_missing.status_code == 400
+    body = res_missing.json()
+    assert body["success"] is False
+    assert body["error"] == "smtp_not_configured"
+
+
+@pytest.mark.skipif(client is None, reason="FastAPI or TestClient not installed yet")
+def test_30_mailtrap_smtp_send_success_and_auth_failure(monkeypatch):
+    """Verify Mailtrap SMTP send success and authentication failure handling (mocked SMTP)"""
+    import smtplib
+    from unittest.mock import MagicMock, patch
+
+    monkeypatch.setenv("SMTP_HOST", "sandbox.smtp.mailtrap.io")
+    monkeypatch.setenv("SMTP_PORT", "2525")
+    monkeypatch.setenv("SMTP_USER", "mt_user_12345")
+    monkeypatch.setenv("SMTP_PASSWORD", "mt_pass_67890")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+    monkeypatch.setenv("MAIL_FROM", "noreply@unibridge.istanbul.edu.tr")
+
+    client.cookies.clear()
+    login_admin = client.post("/api/auth/login", json={"email": "sude@example.com", "password": "password123"})
+    admin_token = login_admin.json()["token"]
+    auth_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # 1. Mocked SMTP success (API + Web Form)
+    mock_smtp_instance = MagicMock()
+    mock_smtp_cls = MagicMock()
+    mock_smtp_cls.return_value.__enter__.return_value = mock_smtp_instance
+
+    with patch("services.mail_service.smtplib.SMTP", mock_smtp_cls):
+        res_api = client.post(
+            "/api/admin/mail/test",
+            json={"to_email": "sude@example.com", "subject": "Test Konusu", "message": "Merhaba Mailtrap"},
+            headers=auth_headers,
+        )
+        assert res_api.status_code == 200
+        data = res_api.json()
+        assert data["success"] is True
+        assert "sude@example.com" in data["message"]
+
+        mock_smtp_cls.assert_called_with("sandbox.smtp.mailtrap.io", 2525, timeout=10)
+        mock_smtp_instance.starttls.assert_called_once()
+        mock_smtp_instance.login.assert_called_once_with("mt_user_12345", "mt_pass_67890")
+        mock_smtp_instance.send_message.assert_called_once()
+
+        # Web form redirect check
+        res_web = client.post(
+            "/admin/mail/test",
+            data={"to_email": "sude@example.com", "subject": "Web Form Test"},
+            headers=auth_headers,
+            follow_redirects=False,
+        )
+        assert res_web.status_code == 303
+        location = res_web.headers.get("location", "")
+        assert "tab=mailTab" in location
+        assert "msg=" in location
+
+    # 2. Mocked SMTP auth failure -> clean 502 on API & err redirect on Web Form
+    mock_fail_instance = MagicMock()
+    mock_fail_instance.login.side_effect = smtplib.SMTPAuthenticationError(535, b"5.7.8 Authentication credentials invalid")
+    mock_fail_cls = MagicMock()
+    mock_fail_cls.return_value.__enter__.return_value = mock_fail_instance
+
+    with patch("services.mail_service.smtplib.SMTP", mock_fail_cls):
+        res_fail_api = client.post(
+            "/api/admin/mail/test",
+            json={"to_email": "sude@example.com"},
+            headers=auth_headers,
+        )
+        assert res_fail_api.status_code == 502
+        fail_data = res_fail_api.json()
+        assert fail_data["success"] is False
+        assert fail_data["error"] == "smtp_auth_failed"
+
+        res_fail_web = client.post(
+            "/admin/mail/test",
+            data={"to_email": "sude@example.com"},
+            headers=auth_headers,
+            follow_redirects=False,
+        )
+        assert res_fail_web.status_code == 303
+        fail_location = res_fail_web.headers.get("location", "")
+        assert "tab=mailTab" in fail_location
+        assert "err=" in fail_location
+
+
+@pytest.mark.skipif(client is None, reason="FastAPI or TestClient not installed yet")
+def test_31_github_integration_status_and_portfolio_success(monkeypatch):
+    """Verify GitHub REST API status masking, JSON portfolio endpoint, and Web View rendering (mocked httpx)"""
+    from unittest.mock import MagicMock, patch
+
+    monkeypatch.setenv("GITHUB_API_BASE_URL", "https://api.github.com")
+    monkeypatch.setenv("GITHUB_API_TOKEN", "ghp_secret_token_should_not_leak_9999")
+    monkeypatch.setenv("GITHUB_API_TIMEOUT", "8")
+    monkeypatch.setenv("GITHUB_DEFAULT_USERNAME", "zsudedogan")
+
+    # 1. Config status endpoint never leaks raw token
+    res_status = client.get("/api/integrations/github/status")
+    assert res_status.status_code == 200
+    status_data = res_status.json()
+    assert status_data["service"] == "GitHub REST API"
+    assert status_data["authenticated"] is True
+    assert "ghp_secret_token_should_not_leak_9999" not in str(status_data)
+
+    # 2. Mocked GitHub API responses for user + repos
+    mock_user_resp = MagicMock()
+    mock_user_resp.status_code = 200
+    mock_user_resp.headers = {"x-ratelimit-remaining": "4999"}
+    mock_user_resp.json.return_value = {
+        "login": "zsudedogan",
+        "name": "Sude Dogan",
+        "avatar_url": "https://avatars.githubusercontent.com/u/12345",
+        "html_url": "https://github.com/zsudedogan",
+        "bio": "Istanbul University MIS Student",
+        "company": "Istanbul University",
+        "location": "Istanbul",
+        "public_repos": 5,
+        "followers": 12,
+        "following": 8,
+        "created_at": "2024-01-15T10:00:00Z",
+    }
+
+    mock_repos_resp = MagicMock()
+    mock_repos_resp.status_code = 200
+    mock_repos_resp.headers = {"x-ratelimit-remaining": "4998"}
+    mock_repos_resp.json.return_value = [
+        {
+            "name": "Alumni",
+            "full_name": "zsudedogan/Alumni",
+            "html_url": "https://github.com/zsudedogan/Alumni",
+            "description": "UniBridge Istanbul University Alumni Portal",
+            "language": "Python",
+            "stargazers_count": 7,
+            "forks_count": 2,
+            "updated_at": "2026-12-01T12:00:00Z",
+        },
+        {
+            "name": "Portfolio-UI",
+            "full_name": "zsudedogan/Portfolio-UI",
+            "html_url": "https://github.com/zsudedogan/Portfolio-UI",
+            "description": "Web frontend project",
+            "language": "HTML",
+            "stargazers_count": 3,
+            "forks_count": 0,
+            "updated_at": "2026-11-20T09:00:00Z",
+        },
+    ]
+
+    mock_http_instance = MagicMock()
+    mock_http_instance.get.side_effect = [mock_user_resp, mock_repos_resp, mock_user_resp, mock_repos_resp]
+    mock_http_cls = MagicMock()
+    mock_http_cls.return_value.__enter__.return_value = mock_http_instance
+
+    with patch("services.github_service.httpx.Client", mock_http_cls):
+        # JSON API check
+        res_api = client.get("/api/integrations/github/zsudedogan")
+        assert res_api.status_code == 200
+        data = res_api.json()
+        assert data["success"] is True
+        assert data["profile"]["login"] == "zsudedogan"
+        assert data["total_stars"] == 10
+        assert "Python" in data["languages"]
+        assert len(data["repositories"]) == 2
+        assert data["rate_limit_remaining"] == "4998"
+
+        # Web View HTML check
+        res_web = client.get("/github-portfolio/?username=zsudedogan")
+        assert res_web.status_code == 200
+        assert "text/html" in res_web.headers.get("content-type", "")
+        assert "Sude Dogan" in res_web.text
+        assert "Alumni" in res_web.text
+        assert "Python" in res_web.text
+        assert "ghp_secret_token_should_not_leak_9999" not in res_web.text
+
+
+@pytest.mark.skipif(client is None, reason="FastAPI or TestClient not installed yet")
+def test_32_github_integration_error_handling(monkeypatch):
+    """Verify GitHub service error handling for invalid username, 404, 429 rate-limit, and timeout"""
+    from unittest.mock import MagicMock, patch
+    import httpx
+
+    monkeypatch.setenv("GITHUB_API_TOKEN", "")
+
+    # 1. Invalid username syntax -> 400
+    res_invalid = client.get("/api/integrations/github/--invalid-user--")
+    assert res_invalid.status_code == 400
+    assert res_invalid.json()["error"] == "invalid_username"
+
+    # 2. User not found -> 404
+    mock_404 = MagicMock(status_code=404, headers={})
+    mock_client_404 = MagicMock()
+    mock_client_404.return_value.__enter__.return_value.get.return_value = mock_404
+    with patch("services.github_service.httpx.Client", mock_client_404):
+        res_404 = client.get("/api/integrations/github/nonexistentuser99999")
+        assert res_404.status_code == 404
+        assert res_404.json()["error"] == "github_user_not_found"
+
+    # 3. Rate limit exceeded -> 429
+    mock_403 = MagicMock(status_code=403, headers={"x-ratelimit-remaining": "0"})
+    mock_client_403 = MagicMock()
+    mock_client_403.return_value.__enter__.return_value.get.return_value = mock_403
+    with patch("services.github_service.httpx.Client", mock_client_403):
+        res_429 = client.get("/api/integrations/github/zsudedogan")
+        assert res_429.status_code == 429
+        assert res_429.json()["error"] == "github_rate_limited"
+
+    # 4. Network timeout -> 504
+    mock_client_timeout = MagicMock()
+    mock_client_timeout.return_value.__enter__.return_value.get.side_effect = httpx.TimeoutException("timed out")
+    with patch("services.github_service.httpx.Client", mock_client_timeout):
+        res_504 = client.get("/api/integrations/github/zsudedogan")
+        assert res_504.status_code == 504
+        assert res_504.json()["error"] == "github_timeout"
+
+
+
+
 
 

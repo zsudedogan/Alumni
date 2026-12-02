@@ -28,6 +28,7 @@ from controllers.register_controller import register_router
 from controllers.auth_controller import auth_router
 from controllers.admin_controller import admin_router
 from controllers.portal_controller import portal_router
+from controllers.github_controller import github_router
 
 # ---------------------------------------------------------
 # Swagger (OpenAPI) Tag Metadata
@@ -36,6 +37,10 @@ tags_metadata = [
     {
         "name": "Authentication & Registration",
         "description": "User registration portal (`/register/`) and account onboarding (`/api/auth/register`) with ecosystem roles.",
+    },
+    {
+        "name": "External Integrations (GitHub)",
+        "description": "Live GitHub REST API integration (`/github-portfolio/` & `/api/integrations/github/{username}`) for Student & Alumni developer portfolio verification.",
     },
     {
         "name": "ApiUserController (/api/users)",
@@ -206,6 +211,9 @@ app.include_router(admin_router)
 
 # User Role Portals Module
 app.include_router(portal_router)
+
+# External Integrations Module (GitHub REST API)
+app.include_router(github_router)
 
 
 
@@ -503,6 +511,14 @@ async def main_hub(request: Request):
                             <p>İş ve staj başvurularını inceleme ve statü onay takip paneli.</p>
                         </div>
                         <a href="/applications/" class="btn btn-secondary btn-sm">Başvurular →</a>
+                    </div>
+
+                    <div class="module-card">
+                        <div>
+                            <h4>🐙 GitHub Portföy Doğrulama</h4>
+                            <p>Öğrenci ve mezunların canlı GitHub profillerini, açık repolarını ve teknik dillerini inceleyin.</p>
+                        </div>
+                        <a href="/github-portfolio/" class="btn btn-secondary btn-sm">Portföy Sorgula →</a>
                     </div>
 
                     <div class="module-card" style="grid-column: 1 / -1; background: #fafcfb; border-color: rgba(197, 155, 39, 0.35);">

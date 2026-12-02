@@ -6,6 +6,8 @@ Protected by AuthMiddleware: only users with role='Admin' can access these route
 
 from typing import Optional
 from datetime import datetime
+from urllib.parse import quote_plus
+from pydantic import BaseModel
 from fastapi import APIRouter, Request, Form, HTTPException, status, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from models.user import (
@@ -37,9 +39,17 @@ from models.application import (
     delete_application_record,
     ApplicationPatch,
 )
+from services.mail_service import get_mail_config_status, send_test_email
 from views.admin_view import render_admin_dashboard
 
 admin_router = APIRouter(tags=["Admin Panel & Data Manipulation"])
+
+
+class TestMailRequest(BaseModel):
+    """Schema for API test email request (POST /api/admin/mail/test)"""
+    to_email: str
+    subject: Optional[str] = None
+    message: Optional[str] = None
 
 
 # ---------------------------------------------------------
@@ -50,7 +60,8 @@ admin_router = APIRouter(tags=["Admin Panel & Data Manipulation"])
 def show_admin_panel(
     request: Request,
     msg: Optional[str] = Query(None),
-    err: Optional[str] = Query(None)
+    err: Optional[str] = Query(None),
+    tab: Optional[str] = Query("usersTab")
 ):
     """
     Renders the unified UniBridge Admin Control Dashboard.
@@ -61,6 +72,7 @@ def show_admin_panel(
     announcements = get_all_announcement_records()
     jobs = get_all_job_posting_records()
     applications = get_all_application_records()
+    mail_config = get_mail_config_status()
 
     return HTMLResponse(
         content=render_admin_dashboard(
@@ -70,7 +82,9 @@ def show_admin_panel(
             jobs=jobs,
             applications=applications,
             message=msg,
-            error=err
+            error=err,
+            mail_config=mail_config,
+            active_tab=tab or "usersTab",
         )
     )
 
@@ -79,10 +93,11 @@ def show_admin_panel(
 def show_admin_panel_no_slash(
     request: Request,
     msg: Optional[str] = Query(None),
-    err: Optional[str] = Query(None)
+    err: Optional[str] = Query(None),
+    tab: Optional[str] = Query("usersTab")
 ):
     """Fallback without trailing slash"""
-    return show_admin_panel(request, msg=msg, err=err)
+    return show_admin_panel(request, msg=msg, err=err, tab=tab)
 
 
 # ---------------------------------------------------------
@@ -261,3 +276,65 @@ def api_admin_delete_announcement(ann_id: int):
     if not deleted:
         raise HTTPException(status_code=404, detail="Announcement not found")
     return {"message": "Announcement deleted", "announcement": deleted}
+
+
+# ---------------------------------------------------------
+# Outbound Mailing (Mailtrap Sandbox SMTP) Endpoints
+# ---------------------------------------------------------
+
+@admin_router.post("/admin/mail/test", summary="Send Test Email via Mailtrap Sandbox (Web Form)")
+def admin_send_test_mail(
+    request: Request,
+    to_email: str = Form(...),
+    subject: Optional[str] = Form(None),
+    message: Optional[str] = Form(None),
+):
+    """
+    Sends a test email to the specified address using Mailtrap Sandbox SMTP
+    and redirects back to the Admin Panel Mail tab with success/error feedback.
+    """
+    current_user = getattr(request.state, "user", None)
+    triggered_by = current_user.name if current_user else "Admin"
+
+    result = send_test_email(
+        to_email=to_email,
+        triggered_by=triggered_by,
+        custom_subject=subject,
+        custom_message=message,
+    )
+
+    encoded_msg = quote_plus(result["message"])
+    if result["success"]:
+        return RedirectResponse(url=f"/admin/?tab=mailTab&msg={encoded_msg}", status_code=303)
+    return RedirectResponse(url=f"/admin/?tab=mailTab&err={encoded_msg}", status_code=303)
+
+
+@admin_router.get("/api/admin/mail/status", summary="API: Mailtrap SMTP Config Status (Admin)")
+def api_admin_mail_status():
+    """Returns non-sensitive Mailtrap SMTP configuration status"""
+    return get_mail_config_status()
+
+
+@admin_router.post("/api/admin/mail/test", summary="API: Send Test Email via Mailtrap Sandbox (Admin)")
+def api_admin_send_test_mail(request: Request, payload: TestMailRequest):
+    """Admin API endpoint to send a test email via Mailtrap Sandbox SMTP"""
+    current_user = getattr(request.state, "user", None)
+    triggered_by = current_user.name if current_user else "Admin"
+
+    result = send_test_email(
+        to_email=payload.to_email,
+        triggered_by=triggered_by,
+        custom_subject=payload.subject,
+        custom_message=payload.message,
+    )
+
+    if not result["success"]:
+        status_code = (
+            status.HTTP_400_BAD_REQUEST
+            if result.get("error") in ("invalid_recipient", "smtp_not_configured")
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        return JSONResponse(status_code=status_code, content=result)
+
+    return result
+

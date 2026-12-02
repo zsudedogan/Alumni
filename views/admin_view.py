@@ -4,7 +4,8 @@ Provides comprehensive data administration dashboard for Users, Announcements, J
 Color Palette: Forest Green (#204729), Warm Gold (#C59B27), Sage (#F4F7F5), Card White (#FFFFFF).
 """
 
-from typing import List, Dict, Any
+import html
+from typing import List, Dict, Any, Optional
 from views.components import get_base_css, render_navbar, render_footer, render_iu_logo
 
 
@@ -15,7 +16,9 @@ def render_admin_dashboard(
     jobs: List[Any],
     applications: List[Any],
     message: str = None,
-    error: str = None
+    error: str = None,
+    mail_config: Optional[Dict[str, Any]] = None,
+    active_tab: str = "usersTab",
 ) -> str:
     """Renders the comprehensive UniBridge Admin Control Dashboard"""
 
@@ -29,24 +32,50 @@ def render_admin_dashboard(
     active_jobs = sum(1 for j in jobs if getattr(j, "is_active", True))
     total_apps = len(applications)
 
+    # Active tab resolution
+    valid_tabs = {"usersTab", "announcementsTab", "jobsTab", "applicationsTab", "mailTab"}
+    selected_tab = active_tab if active_tab in valid_tabs else "usersTab"
+
+    def tab_cls(tab_id: str) -> str:
+        return "active" if selected_tab == tab_id else ""
+
+    # Mailtrap SMTP configuration metadata (non-sensitive)
+    mc = mail_config or {}
+    mail_host = html.escape(str(mc.get("host", "sandbox.smtp.mailtrap.io")))
+    mail_port = html.escape(str(mc.get("port", 2525)))
+    mail_tls = "Aktif (STARTTLS)" if mc.get("use_tls", True) else "Kapalı"
+    mail_from = html.escape(str(mc.get("from_email", "noreply@unibridge.istanbul.edu.tr")))
+    mail_user_masked = html.escape(str(mc.get("user_masked", "Tanımlanmadı")))
+    mail_is_configured = bool(mc.get("is_configured", False))
+    default_test_to = html.escape(
+        str(mc.get("default_test_to") or getattr(current_user, "email", "") or "test@example.com")
+    )
+    mail_status_badge = (
+        '<span class="badge badge-accepted">✅ Yapılandırıldı (Mailtrap Sandbox Hazır)</span>'
+        if mail_is_configured
+        else '<span class="badge badge-pending">⚠️ .env Eksik (SMTP_USER / SMTP_PASSWORD giriniz)</span>'
+    )
+
     # Flash alert message
     alert_html = ""
     if message:
+        safe_message = html.escape(str(message))
         alert_html = f"""
         <div style="background: #f0fdf4; border: 1px solid rgba(34, 197, 94, 0.3); color: #166534; padding: 1rem 1.25rem; border-radius: 10px; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between;">
             <div style="display: flex; align-items: center; gap: 0.6rem;">
                 <span style="font-size: 1.2rem;">✅</span>
-                <span><strong>İşlem Başarılı:</strong> {message}</span>
+                <span><strong>İşlem Başarılı:</strong> {safe_message}</span>
             </div>
             <button onclick="this.parentElement.remove()" style="background: none; border: none; font-size: 1.1rem; cursor: pointer; color: #166534;">✕</button>
         </div>
         """
     elif error:
+        safe_error = html.escape(str(error))
         alert_html = f"""
         <div style="background: #fef2f2; border: 1px solid rgba(239, 68, 68, 0.3); color: #991b1b; padding: 1rem 1.25rem; border-radius: 10px; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between;">
             <div style="display: flex; align-items: center; gap: 0.6rem;">
                 <span style="font-size: 1.2rem;">⚠️</span>
-                <span><strong>Hata:</strong> {error}</span>
+                <span><strong>Hata:</strong> {safe_error}</span>
             </div>
             <button onclick="this.parentElement.remove()" style="background: none; border: none; font-size: 1.1rem; cursor: pointer; color: #991b1b;">✕</button>
         </div>
@@ -349,22 +378,25 @@ def render_admin_dashboard(
 
         <!-- Navigation Tabs -->
         <div class="tabs-header">
-            <button class="tab-btn active" onclick="switchTab('usersTab', this)">
+            <button class="tab-btn {tab_cls('usersTab')}" onclick="switchTab('usersTab', this)">
                 <span>👥</span> Kullanıcılar ({total_users})
             </button>
-            <button class="tab-btn" onclick="switchTab('announcementsTab', this)">
+            <button class="tab-btn {tab_cls('announcementsTab')}" onclick="switchTab('announcementsTab', this)">
                 <span>📢</span> Duyurular ({total_announcements})
             </button>
-            <button class="tab-btn" onclick="switchTab('jobsTab', this)">
+            <button class="tab-btn {tab_cls('jobsTab')}" onclick="switchTab('jobsTab', this)">
                 <span>💼</span> İş İlanları ({total_jobs})
             </button>
-            <button class="tab-btn" onclick="switchTab('applicationsTab', this)">
+            <button class="tab-btn {tab_cls('applicationsTab')}" onclick="switchTab('applicationsTab', this)">
                 <span>📝</span> Başvurular ({total_apps})
+            </button>
+            <button class="tab-btn {tab_cls('mailTab')}" onclick="switchTab('mailTab', this)">
+                <span>📧</span> Mail / Mailtrap
             </button>
         </div>
 
         <!-- TAB 1: USERS MANAGEMENT -->
-        <div id="usersTab" class="tab-pane active">
+        <div id="usersTab" class="tab-pane {tab_cls('usersTab')}">
             <div class="card" style="margin-bottom: 2rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
@@ -396,7 +428,7 @@ def render_admin_dashboard(
         </div>
 
         <!-- TAB 2: ANNOUNCEMENTS MANAGEMENT -->
-        <div id="announcementsTab" class="tab-pane">
+        <div id="announcementsTab" class="tab-pane {tab_cls('announcementsTab')}">
             <div class="card" style="margin-bottom: 2rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
@@ -429,7 +461,7 @@ def render_admin_dashboard(
         </div>
 
         <!-- TAB 3: JOBS MANAGEMENT -->
-        <div id="jobsTab" class="tab-pane">
+        <div id="jobsTab" class="tab-pane {tab_cls('jobsTab')}">
             <div class="card" style="margin-bottom: 2rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
@@ -459,7 +491,7 @@ def render_admin_dashboard(
         </div>
 
         <!-- TAB 4: APPLICATIONS MANAGEMENT -->
-        <div id="applicationsTab" class="tab-pane">
+        <div id="applicationsTab" class="tab-pane {tab_cls('applicationsTab')}">
             <div class="card" style="margin-bottom: 2rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
@@ -483,6 +515,82 @@ def render_admin_dashboard(
                             {application_rows_html}
                         </tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: MAILTRAP SANDBOX SMTP & TEST MAIL -->
+        <div id="mailTab" class="tab-pane {tab_cls('mailTab')}">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <!-- Card 1: Test Mail Form -->
+                <div class="card">
+                    <div style="margin-bottom: 1.25rem;">
+                        <h2 style="font-size: 1.3rem; color: var(--primary); margin-bottom: 0.25rem;">📧 Test Mail Gönder (Mailtrap Sandbox)</h2>
+                        <p style="font-size: 0.85rem; color: var(--text-muted);">Belirlediğiniz e-posta adresine Mailtrap Email Sandbox SMTP üzerinden anlık test e-postası gönderin ve sonucu yukarıda görüntüleyin.</p>
+                    </div>
+
+                    <form action="/admin/mail/test" method="POST" onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.innerText='⏳ Gönderiliyor...';">
+                        <div class="form-group">
+                            <label class="form-label" for="testMailTo">Alıcı Test E-posta Adresi</label>
+                            <input type="email" id="testMailTo" name="to_email" class="form-input" required value="{default_test_to}" placeholder="ornek@example.com">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="testMailSubject">Konu (Opsiyonel)</label>
+                            <input type="text" id="testMailSubject" name="subject" class="form-input" value="UniBridge • Mailtrap Sandbox SMTP Test Maili" placeholder="Test Mail Konusu">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="testMailBody">Test Mesajı (Opsiyonel)</label>
+                            <textarea id="testMailBody" name="message" class="form-input" rows="3" placeholder="Test e-postası içeriği...">Merhaba! Bu e-posta UniBridge Yönetim Paneli üzerinden Mailtrap Email Sandbox SMTP bağlantısını test etmek için gönderilmiştir.</textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem 1rem; font-size: 0.95rem;">
+                            📧 Test Mail Gönder
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Card 2: SMTP Configuration Status -->
+                <div class="card">
+                    <div style="margin-bottom: 1.25rem;">
+                        <h2 style="font-size: 1.3rem; color: var(--primary); margin-bottom: 0.25rem;">⚙️ SMTP Yapılandırma Durumu</h2>
+                        <p style="font-size: 0.85rem; color: var(--text-muted);">Ayarlar proje kökündeki <code>.env</code> dosyasından güvenli şekilde okunur (şifre ekranda gösterilmez).</p>
+                    </div>
+
+                    <div style="margin-bottom: 1.25rem;">
+                        {mail_status_badge}
+                    </div>
+
+                    <table class="data-table" style="font-size: 0.88rem;">
+                        <tbody>
+                            <tr>
+                                <td style="font-weight: 700; color: var(--text-muted);">SMTP Sunucu</td>
+                                <td><code>{mail_host}</code></td>
+                            </tr>
+                            <tr>
+                                <td style="font-weight: 700; color: var(--text-muted);">SMTP Port</td>
+                                <td><code>{mail_port}</code></td>
+                            </tr>
+                            <tr>
+                                <td style="font-weight: 700; color: var(--text-muted);">TLS Şifreleme</td>
+                                <td>{mail_tls}</td>
+                            </tr>
+                            <tr>
+                                <td style="font-weight: 700; color: var(--text-muted);">SMTP Kullanıcı</td>
+                                <td><code>{mail_user_masked}</code></td>
+                            </tr>
+                            <tr>
+                                <td style="font-weight: 700; color: var(--text-muted);">Gönderici Adresi</td>
+                                <td><code>{mail_from}</code></td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div style="background: rgba(197, 155, 39, 0.08); border: 1px dashed rgba(197, 155, 39, 0.45); border-radius: 10px; padding: 0.85rem 1rem; margin-top: 1.25rem; font-size: 0.82rem; color: #785a08; line-height: 1.5;">
+                        <strong>💡 Mailtrap Sandbox Kurulumu:</strong><br>
+                        Mailtrap hesabınızda <em>Email Testing → Inboxes → SMTP Settings</em> ekranından aldığınız <code>Username</code> ve <code>Password</code> değerlerini <code>.env</code> dosyasındaki <code>SMTP_USER</code> ve <code>SMTP_PASSWORD</code> alanlarına yapıştırıp kaydetmeniz yeterlidir.
+                    </div>
                 </div>
             </div>
         </div>

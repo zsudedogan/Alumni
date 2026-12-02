@@ -14,6 +14,7 @@ from views.portal_views import (
     render_recruiter_portal,
     render_academic_portal,
 )
+from views.github_portfolio_view import render_github_portfolio_page
 
 __all__ = [
     "render_user_management_page",
@@ -26,6 +27,7 @@ __all__ = [
     "render_alumni_portal",
     "render_recruiter_portal",
     "render_academic_portal",
+    "render_github_portfolio_page",
 ]
 
 

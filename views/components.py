@@ -546,6 +546,7 @@ def render_navbar(active_route: str = "", current_user: Any = None) -> str:
             </a>
             <div class="nav-links">
                 {nav_items_html}
+                <a href="/github-portfolio/" class="nav-link {is_active('github')}">🐙 Portföy</a>
                 {auth_links_html}
                 <a href="/api/swagger" class="nav-link btn-swagger" target="_blank">📖 Swagger</a>
             </div>
