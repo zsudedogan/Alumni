@@ -116,7 +116,7 @@ from middlewares import (
 async def lifespan(app: FastAPI):
     # Startup: ensure tables exist in database
     Base.metadata.create_all(bind=engine)
-    # Ensure optional columns exist in sqlite if created earlier
+    # Ensure optional columns exist if created by an older schema (safe for both SQLite & PostgreSQL)
     with engine.connect() as conn:
         for alter_stmt in [
             "ALTER TABLE job_postings ADD COLUMN city VARCHAR(100)",
@@ -130,13 +130,40 @@ async def lifespan(app: FastAPI):
                 conn.execute(text(alter_stmt))
                 conn.commit()
             except Exception:
-                pass
+                conn.rollback()
+
+    # Ensure baseline seed records exist immediately on fresh databases (e.g. Coolify PostgreSQL)
+    try:
+        from models.user import UserModel
+        from models.announcement import AnnouncementModel
+        from models.job_posting import JobPostingModel
+        UserModel.get_all()
+        AnnouncementModel.get_all()
+        JobPostingModel.get_all()
+    except Exception:
+        pass
+
+    with engine.connect() as conn:
         # Ensure Sude Dogan (id 2) has role='Admin' and password
         try:
             conn.execute(text("UPDATE users SET role='Admin', password='password123' WHERE id=2"))
             conn.commit()
         except Exception:
-            pass
+            conn.rollback()
+
+        # Sync PostgreSQL SERIAL sequences after explicit seed IDs so future inserts never collide
+        if engine.dialect.name == "postgresql":
+            for tbl in ("users", "announcements", "job_postings", "applications"):
+                try:
+                    conn.execute(
+                        text(
+                            f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'), "
+                            f"COALESCE((SELECT MAX(id) FROM {tbl}), 1), true)"
+                        )
+                    )
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
     yield
 
 # Initialize FastAPI application with custom Swagger UI at /api/swagger
