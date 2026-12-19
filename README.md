@@ -7,6 +7,12 @@ This repository implements all classroom exercises, the complete homework assign
 > * 📐 **Design System (VoltAgent Standard):** **[Design System Specification (DESIGN.md)](./DESIGN.md)**
 > * 📊 **Data Design & ERD Specification:** **[Data Design Document (ddd.md)](./ddd.md)**
 > * 📋 **Step-by-Step Assignment Report:** **[Assignment Submission Report (ODEV_TESLIMI.md)](./ODEV_TESLIMI.md)**
+>
+> 🌍 **Live Production Deployment (DigitalOcean + Coolify + PostgreSQL):**
+> * 🏛️ **Live UniBridge Portal:** **[http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/)**
+> * 👑 **Admin Panel (Mailtrap Sandbox SMTP):** **[http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/admin/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/admin/)**
+> * 🐙 **GitHub Portfolio Explorer (External Service #2):** **[http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/github-portfolio/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/github-portfolio/)**
+> * 📖 **Live Swagger UI:** **[http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/api/swagger](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/api/swagger)**
 
 ---
 
@@ -615,7 +621,17 @@ The top navigation bar (`render_navbar`) dynamically detects the active user's s
 
 ## 🌐 Interactive Web Interfaces & User Portals
 
-Open your browser to test each component:
+### 🌍 Live Production (DigitalOcean + Coolify)
+* 🏛️ **Main Application Hub:** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/)
+* 🔐 **Login Page:** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/login/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/login/)
+* ✨ **Registration Portal:** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/register/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/register/)
+* 👑 **UniBridge Admin Control Center:** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/admin/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/admin/) *(Requires Admin role)*
+* 💼 **Job Postings Interface:** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/job-postings/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/job-postings/)
+* 🐙 **GitHub Developer Portfolio Explorer:** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/github-portfolio/](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/github-portfolio/)
+* 📖 **OpenAPI (Swagger UI):** [http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/api/swagger](http://f9o7rcpoufjopqmifqfq1zgs.138.68.102.212.sslip.io/api/swagger)
+
+### 💻 Local Development
+Open your browser to test each component locally:
 * 🏛️ **Main Application Hub:** [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
 * 🔐 **Login Page:** [http://127.0.0.1:8000/login/](http://127.0.0.1:8000/login/)
 * ✨ **Registration Portal:** [http://127.0.0.1:8000/register/](http://127.0.0.1:8000/register/)
